@@ -23,6 +23,23 @@ Open http://localhost:8080 and sign in with the email and password you entered. 
 
 ## 2. Docker / server deployment
 
+### Render
+
+The repository includes `render.yaml` for a Render Docker Blueprint. From
+Render, choose **New > Blueprint**, connect the private GitHub repository,
+and apply the blueprint. Keep one web instance and do not remove the
+`docket-data` disk mounted at `/data`.
+
+Before the first deployment, provide:
+
+- `ADMIN_EMAIL`
+- `ADMIN_PASSWORD`
+- `PUBLIC_BASE_URL` set to the HTTPS address Render assigns or your custom domain
+- SMTP variables for verification, invitations and password reset
+
+GitHub Pages cannot host this application because it requires a Python server
+and writable SQLite storage. Do not enable GitHub Pages for this repository.
+
 Use a Linux or Windows Docker host or a container service that supports persistent storage. Do not deploy on static hosting or directly to Cloudflare Workers: this package runs Python/Waitress and SQLite. A Workers/D1 migration is a separate task. On the server:
 
 1. Copy `.env.example` to `.env`. Replace the sample key and password. Generate a key with `python -c "import secrets; print(secrets.token_hex(32))"`. Configure the administrator work email and SMTP credentials; never put `.env` in Git.
