@@ -1,0 +1,7 @@
+{% extends "auth_base.html" %}
+{% block title %}{{ title }} | ULTIMAX{% endblock %}
+{% block content %}
+  <h1>{{ title }}</h1>
+  <p class="intro">{{ message }}</p>
+  <a class="primary-button" href="{{ link }}" style="display:block;text-align:center;text-decoration:none">{{ link_text }}</a>
+{% endblock %}
