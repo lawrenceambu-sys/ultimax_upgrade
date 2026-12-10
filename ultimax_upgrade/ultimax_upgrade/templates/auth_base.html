@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}ULTIMAX Delivery Dockets{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='auth.css') }}">
+</head>
+<body>
+  <main class="auth-card">
+    <a class="brand" href="{{ url_for('login') }}" aria-label="ULTIMAX Delivery Dockets sign in">
+      <span class="brand-mark" aria-hidden="true">U</span>
+      <span>ULTIMAX<small>Delivery Dockets</small></span>
+    </a>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="notice notice--{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+  <script>
+    document.querySelectorAll('[data-password-toggle]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var input = document.getElementById(button.getAttribute('aria-controls'));
+        var revealing = input.type === 'password';
+        input.type = revealing ? 'text' : 'password';
+        button.textContent = revealing ? 'Hide' : 'Show';
+        button.setAttribute('aria-pressed', String(revealing));
+      });
+    });
+
+    document.querySelectorAll('[data-password-match]').forEach(function (confirmation) {
+      var password = document.getElementById(confirmation.getAttribute('data-password-match'));
+      function validateMatch() {
+        confirmation.setCustomValidity(
+          confirmation.value && confirmation.value !== password.value
+            ? 'The passwords do not match.'
+            : ''
+        );
+      }
+      password.addEventListener('input', validateMatch);
+      confirmation.addEventListener('input', validateMatch);
+    });
+  </script>
+</body>
+</html>
