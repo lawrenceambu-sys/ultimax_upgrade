@@ -3,7 +3,7 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8080 DATABASE_PATH=/data/d
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && groupadd --system ultimax && useradd --system --gid ultimax --home-dir /app ultimax && mkdir -p /data && chown ultimax:ultimax /data
-COPY app.py serve.py backup.py "ULTIMAX Delivery Docket.html" ./
+COPY ["app.py", "serve.py", "backup.py", "ULTIMAX Delivery Docket.html", "./"]
 COPY templates/ templates/
 COPY static/ static/
 USER ultimax
