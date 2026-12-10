@@ -1,0 +1,82 @@
+{% extends "base.html" %}{% block title %}User privileges | ULTIMAX{% endblock %}{% block crumb %}User privileges{% endblock %}{% block content %}<div class="page-heading"><div><p class="eyebrow">ADMINISTRATION</p><h1>User privileges</h1></div></div>
+    <p class="hint">Public sign-ups must verify their email and be approved as Staff. Administrators can invite users with Staff or Admin privileges; invitees set their own password before they can access the system.</p>
+    
+    <section class="panel" aria-labelledby="invite-heading">
+      <h2 id="invite-heading">Add a user</h2>
+      <p class="hint">An invitation link will be sent to the email address. It expires after one hour.</p>
+      <form class="invite-form" method="post" action="{{ url_for('create_user') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label>Name
+          <input type="text" name="name" maxlength="120" autocomplete="name" required>
+        </label>
+        <label>Email
+          <input type="email" name="email" maxlength="254" autocomplete="email" required>
+        </label>
+        <label>Privilege
+          <select name="role" required>
+            <option value="staff">Staff</option>
+            <option value="admin">Admin</option>
+          </select>
+        </label>
+        <button type="submit">Invite user</button>
+      </form>
+    </section>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name / email</th><th>Registered</th><th>Email verified</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for user in users %}
+          <tr>
+            <td><strong>{{ user.name }}</strong><br>{{ user.email }}</td>
+            <td>{{ user.created_at[:10] }}</td>
+            <td>{{ "Yes" if user.email_verified else "No" }}</td>
+            <td class="status">{% if user.must_set_password %}Invitation pending{% else %}{{ user.status|replace("_", " ")|title }}{% endif %}</td>
+            <td>{{ user.role|title }}</td>
+            <td>
+              <div class="tools">
+                {% if user.must_set_password and user.status == "pending_approval" %}
+                <form method="post" action="{{ url_for('update_user', user_id=user.id) }}">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="invite">
+                  <button type="submit">Resend invitation</button>
+                </form>
+                {% elif user.status == "pending_approval" %}
+                <form method="post" action="{{ url_for('update_user', user_id=user.id) }}">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="approve">
+                  <button type="submit">Approve as Staff</button>
+                </form>
+                {% endif %}
+                {% if user.status == "active" and user.id != current_user_id %}
+                <form method="post" action="{{ url_for('update_user', user_id=user.id) }}">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="role">
+                  <select name="role" aria-label="Role for {{ user.email }}">
+                    <option value="staff" {% if user.role == "staff" %}selected{% endif %}>Staff</option>
+                    <option value="admin" {% if user.role == "admin" %}selected{% endif %}>Admin</option>
+                  </select>
+                  <button type="submit">Change role</button>
+                </form>
+                <form method="post" action="{{ url_for('update_user', user_id=user.id) }}" onsubmit="return confirm('Disable this account?')">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="disable">
+                  <button type="submit">Disable</button>
+                </form>
+                {% endif %}
+                {% if user.status == "disabled" and user.email_verified %}
+                <form method="post" action="{{ url_for('update_user', user_id=user.id) }}">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="enable">
+                  <button type="submit">Re-enable</button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6">No user accounts found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endblock %}

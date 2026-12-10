@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block title %}Create workflow | ULTIMAX{% endblock %}{% block crumb %}Create docket{% endblock %}{% block content %}<div class="page-heading"><div><p class="eyebrow">ADMINISTRATION</p><h1>Create workflow</h1></div></div>
+    
+    <section class="panel">
+      <h2>Assign the three workflow stages</h2>
+      <p class="hint">Choose a different active account for each stage. The docket number is created now; each assigned user can edit only their own stage. Earlier stage data is locked after handoff.</p>
+      <ol class="steps">
+        <li><strong>Stage 1 · Client and trips</strong><span>Client/requester details, docket date, booking, engagement and billing type, and trip rows.</span></li>
+        <li><strong>Stage 2 · Fleet and office</strong><span>Vehicle, fleet and crew details, supporting-document checklist, and office records.</span></li>
+        <li><strong>Stage 3 · Final review</strong><span>Review the complete docket, add signatures, and submit it to Billing.</span></li>
+      </ol>
+      {% if users|length < 3 %}
+      <p class="hint">At least three active accounts are needed to assign a different user to each stage. Add or activate users first.</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('create_workflow') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="fields">
+          {% for stage, label in ((1, "Stage 1 · Client and trips"), (2, "Stage 2 · Fleet and office"), (3, "Stage 3 · Final review")) %}
+          <label>{{ label }}
+            <select name="stage{{ stage }}_assignee" required>
+              <option value="">Select an active user</option>
+              {% for user in users %}
+              <option value="{{ user.id }}">{{ user.name }} · {{ user.email }} ({{ user.role|title }})</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% endfor %}
+        </div>
+        <div class="actions">
+          <a class="button" href="{{ url_for('billing_register') }}">Cancel</a>
+          <button class="primary" type="submit" {% if users|length < 3 %}disabled{% endif %}>Create workflow</button>
+        </div>
+      </form>
+    </section>
+  {% endblock %}

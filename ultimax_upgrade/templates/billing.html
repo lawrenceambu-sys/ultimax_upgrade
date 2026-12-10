@@ -1,0 +1,64 @@
+{% extends "base.html" %}{% block title %}Docket register | ULTIMAX{% endblock %}{% block crumb %}Docket register{% endblock %}{% block content %}
+    <div class="page-heading"><div><p class="eyebrow">OPERATIONS & FINANCE</p><h1>{{ 'My assigned tasks' if status=='mine' else 'Active workflows' if status=='active' else 'Billing register' if status else 'Docket register' }}</h1><p>Review records, complete assigned stages and track billing.</p></div><div class="actions"><a class="button" href="{{ url_for('billing_register',q=q,status=status,format='csv') }}">↓ Export CSV</a>{% if g.user.role=='admin' %}<a class="button primary" href="{{ url_for('new_workflow') }}">＋ Create docket</a>{% endif %}</div></div>
+    
+    <form class="filter-bar" method="get" action="{{ url_for('billing_register') }}"><label class="search">Search records<input type="search" name="q" value="{{ q }}" placeholder="Docket, client, booking or invoice"></label><label>Status<select name="status">{% for value,label in (('', 'All records'),('mine','My assigned tasks'),('active','Active workflows'),('Pending','Pending billing'),('Ready','Ready'),('Invoiced','Invoiced'),('Paid','Paid')) %}<option value="{{ value }}" {% if value==status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><button class="primary" type="submit">Search</button><a class="button" href="{{ url_for('billing_register') }}">Clear</a></form><p class="muted" style="margin-bottom:10px">{{ count }} matching records · 50 per page · CSV export up to 10,000 records</p><div class="table-wrap">
+      {% if dockets %}
+      <table>
+        <thead><tr><th>Docket</th><th>Trip date / saved</th><th>Client / booking</th><th>Billing type</th><th>Amount (PGK)</th><th>Invoice ref.</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          {% for docket in dockets %}
+          <tr>
+            <td>
+              <strong><a href="{{ url_for('docket_detail', docket_id=docket.id) }}">{{ docket.docket_number }}</a></strong>
+              {% if docket.workflow_stage < 4 and docket.current_assignee_id == g.user.id %}
+              <br><a href="{{ url_for('workflow_editor', docket_id=docket.id) }}">Open Stage {{ docket.workflow_stage }}</a>
+              {% endif %}
+            </td>
+            <td>
+              {{ docket.trip_date or "—" }}<br>
+              <small>Saved {{ docket.created_at[:10] }} by {{ docket.created_by_name or "Unassigned (legacy docket)" }}</small>
+              {% if docket.billing_updated_at %}
+              <br><small>Billing updated by {{ docket.billing_updated_by_name or "Former user" }} on {{ docket.billing_updated_at[:10] }}</small>
+              {% endif %}
+            </td>
+            <td>{{ docket.client }}<br><small>{{ docket.booking_id }}</small></td>
+            <td>{{ docket.billing_types }}</td>
+            {% if docket.workflow_stage < 4 %}
+            <td colspan="4">
+              <strong>In progress · Stage {{ docket.workflow_stage }} of 3</strong>
+              <br><small>Assigned to {{ docket.current_assignee_name or "an administrator" }}</small>
+            </td>
+            {% elif g.user.role == "admin" or docket.created_by == g.user.id %}
+            <td colspan="4">
+              <form method="post" action="{{ url_for('update_billing', docket_id=docket.id) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input class="amount" name="billable_amount" inputmode="decimal" type="number" min="0" step="0.01" placeholder="PGK" aria-label="Billable amount" value="{{ docket.billable_amount or '' }}">
+                <input class="ref" name="invoice_ref" maxlength="100" placeholder="Invoice ref." aria-label="Invoice reference" value="{{ docket.invoice_ref }}">
+                <select name="billing_status" aria-label="Billing status">
+                  {% for status in ("Pending", "Ready", "Invoiced", "Paid") %}
+                  <option value="{{ status }}" {% if docket.billing_status == status %}selected{% endif %}>{{ status }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit">Save</button>
+              </form>
+            </td>
+            {% else %}
+            <td><strong>{{ docket.billable_amount or "—" }}</strong></td>
+            <td>{{ docket.invoice_ref or "—" }}</td>
+            <td colspan="2">{{ docket.billing_status }}<br><small>Billing managed by an administrator or docket creator</small></td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty">
+        {% if g.user.role == "admin" %}
+        No dockets have been saved yet. Start by creating a delivery docket.
+        {% else %}
+        No dockets are assigned to you or created by you yet.
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  <div class="pagination"><span>Page {{ page }} of {{ pages }}</span><div class="actions">{% if page>1 %}<a class="button" href="{{ url_for('billing_register',q=q,status=status,page=page-1) }}">Previous</a>{% endif %}{% if page<pages %}<a class="button" href="{{ url_for('billing_register',q=q,status=status,page=page+1) }}">Next</a>{% endif %}</div></div>{% endblock %}
