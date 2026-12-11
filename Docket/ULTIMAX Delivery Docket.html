@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>ULTIMAX Delivery Docket</title>
+<style>
+:root{--bg:#e9e9e9;--ink:#000;--paper:#fff;--bar:#111;--red:#c00000;--yel:#ffffc8;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#222}}
+:root[data-theme="dark"]{--bg:#222}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Arial,Helvetica,sans-serif;color:var(--ink);font-size:11px}
+.tools{max-width:1123px;margin:10px auto;padding:0 10px;display:flex;gap:8px;justify-content:flex-end}
+.tools button{font:600 13px Arial;padding:8px 14px;border:1px solid #888;background:#fff;color:#000;border-radius:6px;cursor:pointer}
+.scroll{overflow-x:auto;padding:0 10px 20px}
+.paper{width:1123px;margin:0 auto;background:var(--paper);padding:34px 44px 14px;color:#000;position:relative}
+.head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #000;padding-bottom:4px}
+.head h1{font-size:21px;margin:0}
+.head .r{text-align:right}.head .r b{font-size:17px;display:block}.head .r span{color:var(--red);font-weight:700;font-size:12px}
+.top{display:flex;padding:18px 0 14px;border-bottom:3px solid #000;height:176px}
+.top .l{width:382px}
+.top .m{flex:1;position:relative}
+.row{display:flex;align-items:center;height:18.5px}
+.row label{width:130px;padding-left:32px}
+.row.h label{padding-left:0;font-weight:700;width:130px}
+input{font:11px Arial;border:0;background:transparent;color:#000;outline:0;width:100%;padding:0 3px;height:100%}
+input:focus,.cell:focus-within{background:#eef5ff}
+.box{border:1px solid #000;width:161px;height:19px;margin-bottom:-1px}
+.box.y{background:var(--yel);font-weight:700}.box.y input{text-align:center;font-weight:700}
+.sec{font-weight:700;margin:0 0 5px}
+.cb{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:10px;white-space:nowrap}
+.cb input{appearance:none;width:11px;height:11px;border:1px solid #000;padding:0;margin:0;background:#fff;flex:none;position:relative;cursor:pointer}
+.cb input:checked::after{content:"✔";position:absolute;left:0;top:-3px;font-size:12px}
+.cbs{display:flex;margin-bottom:13px}
+.fleet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;align-items:center;font-size:10px}
+.fleet label{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap}
+.fleet input{border-bottom:1px dotted #000;width:100%;min-width:0;display:inline-block;height:14px}
+table{border-collapse:collapse;width:100%;margin-top:11px;table-layout:fixed}
+th,td{border:1px solid #000;padding:0;height:18.6px;font-size:10px}
+th{font-size:10.5px;font-weight:700;text-align:center;vertical-align:bottom}
+td.n{text-align:center;font-size:9.5px}
+.nb{border:0!important}
+.grp{height:16px;font-size:12px;border-bottom:1px solid #000}
+.bot{display:flex;padding:12px 0 8px}
+.tot{width:296px;font-size:9.5px}
+.tot div{display:flex;justify-content:flex-end;align-items:center;gap:0}
+.tot span{margin-right:1px}.tot .box{width:72px;height:19px;margin:0}
+.conf{width:406px;font-weight:700}.conf+.conf{width:auto;flex:1}
+.sigline{display:flex;align-items:center;margin-top:10px;font-weight:400;font-size:10.5px;white-space:nowrap}
+.sig{width:150px;height:30px;border:0;border-bottom:1px dotted #000;background:#fffbe0;cursor:pointer;margin:0 8px 0 5px;padding:0;color:#666;font:italic 10px Arial;display:flex;align-items:center;justify-content:center}
+.sig img{max-height:28px;max-width:146px}
+.sig.done{background:transparent}
+.date{width:92px;border-bottom:1px dotted #000;height:15px;margin-left:4px}
+.office{background:#000;color:#fff;font-weight:700;font-size:12px;padding:2px 3px}
+.att{padding:6px 0 0;font-weight:700}
+.att i{font-weight:700}
+.atts{display:flex;justify-content:space-between;padding:7px 0 0 34px;font-weight:400}
+.atts .cb{font-size:10px}
+.sign{display:flex;margin-top:14px;font-weight:700;font-size:11px}
+.sign div{flex:1}
+.sign div:nth-child(2){padding-left:24px}.sign div:nth-child(3){padding-left:6px}
+.sign .office-sig{width:calc(100% - 18px);height:38px;margin:6px 0 0;background:#fffbe0;border-bottom:1px dotted #000}
+.sign .office-sig.done{background:transparent}
+.sign input[type="hidden"]{display:none}
+.server-notice{max-width:1123px;margin:10px auto;padding:10px 14px;border:1px solid #e6c45c;border-radius:6px;background:#fff7d6;color:#4b3b0a;font:13px Arial,sans-serif}
+.workflow-banner{max-width:1123px;margin:10px auto;padding:12px 16px;border:1px solid #c8d8f3;border-radius:6px;background:#eef4ff;color:#102a56;font:13px Arial,sans-serif}
+.workflow-banner b{display:block;margin-bottom:4px}
+.pad{position:fixed;inset:0;background:#fff;color:#000;z-index:50;display:none;flex-direction:column;padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(14px + env(safe-area-inset-bottom,0px));font-family:Arial,sans-serif}
+.pad.on{display:flex}
+.pad h2{margin:0 0 2px;font-size:20px}.pad p{margin:0 0 10px;color:#555;font-size:13px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button,.acts button{font:600 14px Arial;padding:10px 16px;border-radius:8px;border:1px solid #999;background:#fff;color:#000;cursor:pointer}
+.tabs button.on{background:#000;color:#fff}
+.cv{flex:1;border:2px dashed #888;border-radius:10px;position:relative;min-height:180px;background:#fffef6}
+.cv canvas{width:100%;height:100%;display:block;touch-action:none}
+.cv .base{position:absolute;left:5%;right:5%;bottom:22%;border-bottom:1px solid #aaa;pointer-events:none}
+#typed{display:none;width:100%;height:100%;font:italic 54px "Brush Script MT","Segoe Script","Snell Roundhand",cursive;border:0;text-align:center;background:transparent;padding:0 10px}
+.acts{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
+.acts .go{background:#0a5cff;color:#fff;border-color:#0a5cff}
+@media print{@page{size:A4 landscape;margin:0}body{background:#fff}.tools,.pad{display:none!important}.scroll{padding:0;overflow:visible}.paper{width:100%;padding:24px 34px}.sig{background:transparent;color:transparent}.sig.done{color:inherit}input:focus{background:transparent}}
+</style>
+</head>
+<body data-create-docket-url="{{ url_for('create_docket') }}" data-workflow-stage="{{ workflow_stage|default(0) }}" data-workflow-save-url="{{ workflow_save_url|default('') }}" data-workflow-data="{{ workflow_data|default(none)|tojson|forceescape }}">
+<div id="serverNotice" class="server-notice" hidden role="status"></div>
+<div class="tools"><a href="{{ url_for('welcome') }}" style="align-self:center;font:600 13px Arial;color:#000">Welcome</a><a href="{{ url_for('billing_register') }}" style="align-self:center;font:600 13px Arial;color:#000">Billing register</a><form method="post" action="{{ url_for('logout') }}" style="margin:0"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form><button id="clearDocket" onclick="resetAll()">New / Clear</button><button id="saveDocket" onclick="saveDocket()">{% if workflow_stage == 3 %}Submit completed docket{% elif workflow_stage %}Save and send to next user{% else %}Save docket{% endif %}</button><button onclick="print()">Print / Save PDF</button></div>
+{% if workflow_stage %}
+<div class="workflow-banner">
+ <b>Stage {{ workflow_stage }} of 3 · {{ workflow_stage_name }}</b>
+ <span>Only this stage can be changed. Previous entries are locked and will remain in the saved docket.</span>
+</div>
+{% endif %}
+<div class="scroll"><div class="paper" id="paper">
+ <div class="head"><h1>ULTIMAX - Transport Pick-Up &amp; Drop-Off (PUDO) Service</h1><div class="r"><b>Delivery Docket</b><span id="docketNumber">{{ workflow_docket_number|default('Draft — docket number assigned on save') }}</span></div></div>
+ <div class="top">
+  <div class="l">
+   <div class="row h"><label>Trip Date</label><div class="box y"><input id="tripDate" data-field="tripDate" placeholder="dd/mm/yyyy"></div></div>
+   <div class="row h"><label>Client Details</label></div>
+   <div class="row"><label>Client Name</label><div class="box"><input data-field="clientName"></div></div>
+   <div class="row"><label>Department</label><div class="box"><input data-field="department"></div></div>
+   <div class="row"><label>Cost - Code</label><div class="box"><input data-field="costCode"></div></div>
+   <div class="row"><label>Requestor Name</label><div class="box"><input data-field="requestorName"></div></div>
+   <div class="row"><label>Booking ID</label><div class="box"><input data-field="bookingId"></div></div>
+  </div>
+  <div class="m">
+   <div class="sec">Engagement Type</div>
+   <div class="cbs" style="justify-content:space-between;width:590px"><label class="cb"><input type="checkbox" data-group="engagementTypes" value="contract_fixed">Contract - FIXED</label><label class="cb"><input type="checkbox" data-group="engagementTypes" value="contract_adhoc">Contract - ADHOC</label><label class="cb"><input type="checkbox" data-group="engagementTypes" value="non_contract_adhoc">Non - Contract ADHOC</label><label class="cb"><input type="checkbox" data-group="engagementTypes" value="other_adhoc">Other ADHOC</label></div>
+   <div class="sec">Billing Type</div>
+   <div class="cbs" style="justify-content:space-between;width:590px"><label class="cb"><input type="checkbox" data-group="billingTypes" value="per_trip">Per Trip</label><label class="cb"><input type="checkbox" data-group="billingTypes" value="per_hour">Per Hour</label><label class="cb"><input type="checkbox" data-group="billingTypes" value="per_day">Per Day (12-Hours)</label><label class="cb"><input type="checkbox" data-group="billingTypes" value="per_pax">Per PAX</label><label class="cb"><input type="checkbox" data-group="billingTypes" value="other">Other</label></div>
+   <div class="sec">Fleet &amp; Crew Details</div>
+   <div class="fleet">
+    <label>Vehicle Name <input data-field="vehicleName" maxlength="120"></label>
+    <label>Make <input data-field="vehicleMake" maxlength="80"></label>
+    <label>Fleet ID <input data-field="fleetId" maxlength="50"></label>
+    <label>Registration <input data-field="registration" maxlength="30"></label>
+    <label>Driver <input data-field="driver" maxlength="120"></label>
+    <label>Usher <input data-field="usher" maxlength="120"></label>
+   </div>
+  </div>
+ </div>
+ <table id="t">
+  <colgroup><col style="width:3%"><col style="width:9%"><col style="width:6.5%"><col style="width:16%"><col style="width:6.5%"><col style="width:17%"><col style="width:10%"><col style="width:32%"></colgroup>
+  <tr><th class="nb" colspan="2"></th><th class="grp" colspan="2">PICK-UP</th><th class="grp" colspan="2">DROP-OFF</th><th class="nb" colspan="2"></th></tr>
+  <tr><th>TRIP</th><th>DATE</th><th>TIME</th><th>LOCATION</th><th>TIME</th><th>LOCATION</th><th>NO. PAX</th><th>NOTES</th></tr>
+ </table>
+ <div class="bot">
+  <div class="tot"><div><span>Total Trips</span><span class="box"><input id="tt"></span></div><div><span>Total PAX</span><span class="box"><input id="tp"></span></div></div>
+  <div class="conf">Driver Confirmation<div class="sigline">Signature:<button class="sig" data-who="Driver">Click to sign</button>Date:<input class="date" id="d_Driver" placeholder="dd/mm/yyyy"></div></div>
+  <div class="conf">Client Acceptance<div class="sigline">Signature:<button class="sig" data-who="Client">Click to sign</button>Date:<input class="date" id="d_Client" placeholder="dd/mm/yyyy"></div></div>
+ </div>
+ <div class="office">OFFICE USE ONLY</div>
+ <div class="att">Attachments - <i>Applicable Supporting Documents</i></div>
+ <div class="atts"><label class="cb"><input type="checkbox" data-group="attachments" value="contract_agreement">Per Contract Agreement</label><label class="cb"><input type="checkbox" data-group="attachments" value="job_request_form">Per Job Request Form (JRF)</label><label class="cb"><input type="checkbox" data-group="attachments" value="email_request">Per Email Request</label><label class="cb"><input type="checkbox" data-group="attachments" value="scheduled_bookings">Per Scheduled Bookings</label><label class="cb"><input type="checkbox" data-group="attachments" value="whatsapp_request">Per WhatsApp Request</label><label class="cb" style="font-size:12px"><input type="checkbox" data-group="attachments" value="other">Other</label></div>
+ <div class="sign">
+  <div>Chauffeur Coordinator / Manager<button class="sig office-sig" data-who="Coordinator">Click to sign</button><input type="hidden" data-field="coordinator"></div>
+  <div>Finance AR Officer Receipt<button class="sig office-sig" data-who="Finance">Click to sign</button><input type="hidden" data-field="financeReceipt"></div>
+  <div>Data Entry &amp; Document Uploads<button class="sig office-sig" data-who="DataEntry">Click to sign</button><input type="hidden" data-field="dataEntry"></div>
+ </div>
+</div></div>
+
+<div class="pad" id="pad" role="dialog" aria-modal="true">
+ <h2 id="ptitle">Signature</h2><p>Sign in the box below using your finger, mouse or pen.</p>
+ <div class="tabs"><button id="tDraw" class="on">Draw</button><button id="tType">Type</button></div>
+ <div class="cv"><canvas id="cv"></canvas><input id="typed" placeholder="Type your name"><div class="base"></div></div>
+ <div class="acts"><button id="clr">Clear</button><button id="cancel">Cancel</button><button class="go" id="apply">Apply signature</button></div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const t=$('#t');
+const docketSaveUrl=document.body.dataset.createDocketUrl||'/api/dockets';
+const workflowStage=Number(document.body.dataset.workflowStage)||0;
+const workflowSaveUrl=document.body.dataset.workflowSaveUrl||'';
+const workflowData=workflowStage?JSON.parse(document.body.dataset.workflowData||'null'):null;
+let saved=false;
+const isLocalPreview=location.protocol==='file:';
+if(isLocalPreview){
+ const notice=$('#serverNotice');
+ notice.hidden=false;
+ notice.textContent='Local preview only. Open the signed-in ULTIMAX website to use Welcome, Billing, Sign out, or Save docket. This file cannot access or save to the docket database.';
+ const appLink=document.createElement('a');
+ appLink.href='https://uss-delivery-docket.onrender.com/login';
+ appLink.textContent='Open the online app';
+ appLink.target='_blank';
+ appLink.rel='noopener noreferrer';
+ notice.append(' ',appLink);
+ const serverOnlyMessage='Open the signed-in ULTIMAX website to use this action. The local preview cannot access your account or docket database.';
+ document.querySelectorAll('.tools a').forEach(link=>link.addEventListener('click',e=>{e.preventDefault();alert(serverOnlyMessage)}));
+ document.querySelector('.tools form').addEventListener('submit',e=>{e.preventDefault();alert(serverOnlyMessage)});
+}
+for(let i=1;i<=15;i++){const r=t.insertRow();r.innerHTML='<td class="n">'+i+'</td>'+'<td><input maxlength="10" placeholder="dd/mm/yyyy"></td><td><input maxlength="12" placeholder="HH:MM"></td><td><input maxlength="200"></td><td><input maxlength="12" placeholder="HH:MM"></td><td><input maxlength="200"></td><td><input maxlength="4" inputmode="numeric"></td><td><input maxlength="500"></td>';}
+function totals(){const rows=[...t.rows].slice(2);let n=0,p=0;rows.forEach(r=>{const v=[...r.querySelectorAll('input')].map(x=>x.value.trim());if(v.some(Boolean))n++;p+=parseFloat(v[5])||0});$('#tt').value=n||'';$('#tp').value=p||''}
+t.addEventListener('input',totals);
+const pad=$('#pad'),cv=$('#cv'),ctx=cv.getContext('2d'),typed=$('#typed');
+let who=null,mode='draw',drawing=false,dirty=false;
+function size(){const r=cv.parentElement.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);ctx.lineWidth=2.6;ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle='#0b1f66';dirty=false}
+function pt(e){const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.addEventListener('pointerdown',e=>{drawing=true;cv.setPointerCapture(e.pointerId);const[x,y]=pt(e);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+.1,y+.1);ctx.stroke();dirty=true});
+cv.addEventListener('pointermove',e=>{if(!drawing)return;const[x,y]=pt(e);ctx.lineTo(x,y);ctx.stroke()});
+['pointerup','pointercancel'].forEach(ev=>cv.addEventListener(ev,()=>drawing=false));
+function setMode(m){mode=m;$('#tDraw').classList.toggle('on',m=='draw');$('#tType').classList.toggle('on',m=='type');cv.style.display=m=='draw'?'block':'none';typed.style.display=m=='type'?'block':'none'}
+$('#tDraw').onclick=()=>setMode('draw');$('#tType').onclick=()=>{setMode('type');typed.focus()};
+$('#clr').onclick=()=>{size();typed.value=''};
+function open(w){who=w;$('#ptitle').textContent=w+' Signature';pad.classList.add('on');setMode('draw');typed.value='';size()}
+function close(){pad.classList.remove('on')}
+$('#cancel').onclick=close;
+document.querySelectorAll('.sig').forEach(b=>b.onclick=()=>open(b.dataset.who));
+$('#apply').onclick=()=>{let url;
+ if(mode=='type'){if(!typed.value.trim())return alert('Please type your name.');const c=document.createElement('canvas');c.width=600;c.height=160;const x=c.getContext('2d');x.fillStyle='#0b1f66';x.font='italic 72px "Brush Script MT","Segoe Script","Snell Roundhand",cursive';x.textAlign='center';x.textBaseline='middle';x.fillText(typed.value.trim(),300,80,570);url=c.toDataURL()}
+ else{if(!dirty)return alert('Please sign in the box first.');url=cv.toDataURL()}
+ const b=document.querySelector('.sig[data-who="'+who+'"]');b.innerHTML='<img alt="signature" src="'+url+'">';b.classList.add('done');
+ const d=$('#d_'+who);if(d&&!d.value){const n=new Date(),z=v=>String(v).padStart(2,'0');d.value=z(n.getDate())+'/'+z(n.getMonth()+1)+'/'+n.getFullYear()}
+ close()};
+function checked(group){return [...document.querySelectorAll('[data-group="'+group+'"]:checked')].map(x=>x.value)}
+function field(name){return document.querySelector('[data-field="'+name+'"]').value.trim()}
+function serializeDocket(){
+ const rows=[...t.rows].slice(2);
+ return {
+  tripDate:field('tripDate'),
+  clientDetails:{clientName:field('clientName'),department:field('department'),costCode:field('costCode'),requestorName:field('requestorName'),bookingId:field('bookingId')},
+  engagementTypes:checked('engagementTypes'),billingTypes:checked('billingTypes'),
+  fleet:{vehicleName:field('vehicleName'),vehicleMake:field('vehicleMake'),fleetId:field('fleetId'),registration:field('registration'),driver:field('driver'),usher:field('usher')},
+  trips:rows.map(r=>[...r.querySelectorAll('input')].map(x=>x.value.trim())).filter(v=>v.some(Boolean)).map(v=>({date:v[0],pickupTime:v[1],pickupLocation:v[2],dropoffTime:v[3],dropoffLocation:v[4],pax:v[5],notes:v[6]})),
+  totals:{trips:$('#tt').value,pax:$('#tp').value},
+  signatures:{
+   driver:{image:document.querySelector('.sig[data-who="Driver"] img')?.src||'',date:$('#d_Driver').value},
+   client:{image:document.querySelector('.sig[data-who="Client"] img')?.src||'',date:$('#d_Client').value},
+   office:{
+    coordinator:document.querySelector('.sig[data-who="Coordinator"] img')?.src||'',
+    finance:document.querySelector('.sig[data-who="Finance"] img')?.src||'',
+    dataEntry:document.querySelector('.sig[data-who="DataEntry"] img')?.src||''
+   }
+  },
+  attachments:checked('attachments'),
+  office:{coordinator:field('coordinator'),financeReceipt:field('financeReceipt'),dataEntry:field('dataEntry')}
+ };
+}
+function initializeWorkflowForm(){
+ if(!workflowStage)return;
+ const data=workflowData||{};
+ const fieldSections={clientDetails:['clientName','department','costCode','requestorName','bookingId'],fleet:['vehicleName','vehicleMake','fleetId','registration','driver','usher'],office:['coordinator','financeReceipt','dataEntry']};
+ document.querySelectorAll('[data-field]').forEach(input=>{
+  const name=input.dataset.field;
+  let value;
+  if(name==='tripDate')value=data.tripDate;
+  for(const [section,names] of Object.entries(fieldSections)){
+   if(names.includes(name))value=(data[section]||{})[name];
+  }
+  if(typeof value==='string')input.value=value;
+ });
+ ['engagementTypes','billingTypes','attachments'].forEach(group=>{
+  const selected=new Set(data[group]||[]);
+  document.querySelectorAll('[data-group="'+group+'"]').forEach(input=>{input.checked=selected.has(input.value)});
+ });
+ const tripRows=[...t.rows].slice(2);
+ (data.trips||[]).slice(0,tripRows.length).forEach((trip,index)=>{
+  const values=[trip.date,trip.pickupTime,trip.pickupLocation,trip.dropoffTime,trip.dropoffLocation,trip.pax,trip.notes];
+  tripRows[index].querySelectorAll('input').forEach((input,column)=>{input.value=values[column]||''});
+ });
+ ['Driver','Client'].forEach(who=>{
+  const signature=((data.signatures||{})[who.toLowerCase()]||{});
+  const button=document.querySelector('.sig[data-who="'+who+'"]');
+  if(signature.image){
+   const image=document.createElement('img');
+   image.alt='signature';
+   image.src=signature.image;
+   button.replaceChildren(image);
+   button.classList.add('done');
+  }
+  $('#d_'+who).value=signature.date||'';
+ });
+ const officeSignatures=(data.signatures||{}).office||{};
+ [['Coordinator','coordinator'],['Finance','finance'],['DataEntry','dataEntry']].forEach(([who,key])=>{
+  const button=document.querySelector('.sig[data-who="'+who+'"]');
+  const imageData=officeSignatures[key]||'';
+  if(imageData){
+   const image=document.createElement('img');
+   image.alt='signature';
+   image.src=imageData;
+   button.replaceChildren(image);
+   button.classList.add('done');
+  }
+ });
+ totals();
+
+ const stageOneFields=new Set(['tripDate','clientName','department','costCode','requestorName','bookingId']);
+ const stageTwoFields=new Set(['vehicleName','vehicleMake','fleetId','registration','driver','usher','coordinator','financeReceipt','dataEntry']);
+ document.querySelectorAll('[data-field]').forEach(input=>{
+  const editable=workflowStage===1?stageOneFields.has(input.dataset.field):workflowStage===2&&stageTwoFields.has(input.dataset.field);
+  input.readOnly=!editable;
+ });
+ document.querySelectorAll('#t input').forEach(input=>{input.readOnly=workflowStage!==1});
+ document.querySelectorAll('[data-group]').forEach(input=>{
+  const group=input.dataset.group;
+  const editable=workflowStage===1?['engagementTypes','billingTypes'].includes(group):workflowStage===2&&group==='attachments';
+  input.disabled=!editable;
+ });
+ document.querySelectorAll('.sig').forEach(button=>{button.disabled=workflowStage!==3});
+ document.querySelectorAll('.date').forEach(input=>{input.readOnly=workflowStage!==3});
+ $('#tt').readOnly=true;
+ $('#tp').readOnly=true;
+ $('#clearDocket').hidden=true;
+}
+initializeWorkflowForm();
+async function saveDocket(){
+ if(saved)return;
+ if(isLocalPreview){alert('This local file cannot save to the docket database. Sign in at https://uss-delivery-docket.onrender.com/login and reopen New delivery docket. Entries from this preview are not transferred.');return}
+ const button=$('#saveDocket');button.disabled=true;button.textContent='Saving…';
+ try{
+  const saveUrl=workflowStage?workflowSaveUrl:docketSaveUrl;
+  const response=await fetch(saveUrl,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':document.querySelector('meta[name="csrf-token"]').content},body:JSON.stringify(serializeDocket())});
+  const contentType=response.headers.get('content-type')||'';
+  if(!contentType.includes('application/json')){
+   if(response.redirected&&response.url.includes('/login'))throw new Error('Your sign-in session has expired. Sign in again and reopen this docket.');
+   throw new Error('The server returned an unexpected response (HTTP '+response.status+'). Reload the page or contact your administrator.');
+  }
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'The docket could not be saved.');
+  if(typeof result.docketNumber!=='string'||!result.docketNumber)throw new Error('The server did not return a docket number. Contact your administrator.');
+  if(workflowStage){
+   if(typeof result.redirectUrl!=='string'||!result.redirectUrl)throw new Error('The server did not return the saved docket link. Contact your administrator.');
+   saved=true;button.textContent=workflowStage===3?'Submitted':'Saved and handed off';window.location.assign(result.redirectUrl);return;
+  }
+  saved=true;$('#docketNumber').textContent=result.docketNumber;button.textContent='Saved';alert('Docket saved. You can now register its billing details.');
+ }catch(error){button.disabled=false;button.textContent=workflowStage===3?'Submit completed docket':workflowStage?'Save and send to next user':'Save docket';alert('Could not save docket: '+error.message)}
+}
+addEventListener('keydown',e=>{if(e.key=='Escape')close()});
+function resetAll(){if(!confirm('Clear everything on this form?'))return;document.querySelectorAll('#paper input').forEach(i=>{if(i.type=='checkbox')i.checked=false;else i.value=''});document.querySelectorAll('.sig').forEach(b=>{b.textContent='Click to sign';b.classList.remove('done')});$('#docketNumber').textContent='Draft — docket number assigned on save';$('#saveDocket').disabled=false;$('#saveDocket').textContent='Save docket';saved=false;totals()}
+</script>
+</body>
+</html>

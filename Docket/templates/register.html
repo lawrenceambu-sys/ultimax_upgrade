@@ -1,0 +1,37 @@
+{% extends "auth_base.html" %}
+{% block title %}Create Account | ULTIMAX{% endblock %}
+{% block content %}
+  <h1>Create a staff account</h1>
+  <p class="intro">Verify your email, then an administrator will review your staff access. Public sign-up cannot grant account privileges.</p>
+  {% if error %}<div class="notice" role="alert">{{ error }}</div>{% endif %}
+  <form class="auth-form" method="post">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="name">Full name</label>
+      <input id="name" name="name" maxlength="120" autocomplete="name" value="{{ name|default('') }}" required autofocus>
+    </div>
+    <div class="field">
+      <label for="email">Work email</label>
+      <input id="email" name="email" type="email" maxlength="254" autocomplete="email" value="{{ email|default('') }}" required>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <div class="password-control">
+        <input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-hint" required>
+        <button class="password-toggle" type="button" data-password-toggle aria-controls="password" aria-pressed="false">Show</button>
+      </div>
+      <p class="hint" id="password-hint">Use 12 to 128 characters. A unique passphrase is easier to remember.</p>
+    </div>
+    <div class="field">
+      <label for="password_confirmation">Confirm password</label>
+      <div class="password-control">
+        <input id="password_confirmation" name="password_confirmation" type="password" minlength="12" maxlength="128" autocomplete="new-password" data-password-match="password" required>
+        <button class="password-toggle" type="button" data-password-toggle aria-controls="password_confirmation" aria-pressed="false">Show</button>
+      </div>
+    </div>
+    <button class="primary-button" type="submit">Create account</button>
+  </form>
+  <nav class="auth-links" aria-label="Account links">
+    <a href="{{ url_for('login') }}">Back to sign in</a>
+  </nav>
+{% endblock %}

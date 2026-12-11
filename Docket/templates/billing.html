@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ULTIMAX Billing Register</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:14px Arial,sans-serif}
+    header{background:#102a56;color:white;padding:18px max(20px,calc((100vw - 1200px)/2));display:flex;align-items:center;justify-content:space-between;gap:14px}
+    header h1{font-size:20px;margin:0}header a{color:white}header form{margin:0}
+    button,.button{font:600 13px Arial;padding:9px 13px;border:1px solid #cbd2dc;border-radius:6px;background:#fff;color:#172033;cursor:pointer;text-decoration:none}
+    header button{border-color:#ffffff70}
+    main{max-width:1200px;margin:28px auto;padding:0 18px}
+    .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.top p{color:#5d6879}
+    .table-wrap{overflow:auto;background:white;border:1px solid #dfe4eb;border-radius:8px}
+    table{width:100%;border-collapse:collapse;min-width:920px}th,td{text-align:left;padding:11px 10px;border-bottom:1px solid #e8ebf0;vertical-align:middle}
+    th{font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:#5d6879;background:#f9fafc}
+    td form{display:flex;gap:6px;align-items:center;min-width:390px}td input,td select{min-width:95px;padding:8px;border:1px solid #cbd2dc;border-radius:5px;font:13px Arial}
+    td input.ref{width:125px}td input.amount{width:95px}td button{padding:8px}
+    .notice{padding:11px 14px;border-radius:6px;margin-bottom:14px}.success{background:#e8f7ed;color:#175b2f}.error{background:#fff0f0;color:#9c1c1c}
+    .empty{padding:32px;text-align:center;color:#5d6879}
+    @media(max-width:600px){header{padding:14px 16px}.top{align-items:flex-start;gap:10px;flex-direction:column}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ULTIMAX Billing Register</h1>
+    <div style="display:flex;gap:10px;align-items:center">
+      <a href="{{ url_for('welcome') }}">Welcome</a>
+      {% if g.user.role == "admin" %}<a href="{{ url_for('new_workflow') }}">Start multi-user docket</a>{% endif %}
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form>
+    </div>
+  </header>
+  <main>
+    <div class="top">
+      <div><h2>Billing and workflow register</h2><p>Open a docket number to review its complete saved record. In-progress dockets are listed separately from billable submissions.</p></div>
+    </div>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}<div class="notice {{ category }}">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    <div class="table-wrap">
+      {% if dockets %}
+      <table>
+        <thead><tr><th>Docket</th><th>Trip date / saved</th><th>Client / booking</th><th>Billing type</th><th>Amount</th><th>Invoice ref.</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          {% for docket in dockets %}
+          <tr>
+            <td>
+              <strong><a href="{{ url_for('docket_detail', docket_id=docket.id) }}">{{ docket.docket_number }}</a></strong>
+              {% if docket.workflow_stage < 4 and docket.current_assignee_id == g.user.id %}
+              <br><a href="{{ url_for('workflow_editor', docket_id=docket.id) }}">Open Stage {{ docket.workflow_stage }}</a>
+              {% endif %}
+            </td>
+            <td>
+              {{ docket.trip_date or "—" }}<br>
+              <small>Saved {{ docket.created_at[:10] }} by {{ docket.created_by_name or "Unassigned (legacy docket)" }}</small>
+              {% if docket.billing_updated_at %}
+              <br><small>Billing updated by {{ docket.billing_updated_by_name or "Former user" }} on {{ docket.billing_updated_at[:10] }}</small>
+              {% endif %}
+            </td>
+            <td>{{ docket.client }}<br><small>{{ docket.booking_id }}</small></td>
+            <td>{{ docket.billing_types }}</td>
+            {% if docket.workflow_stage < 4 %}
+            <td colspan="4">
+              <strong>In progress · Stage {{ docket.workflow_stage }} of 3</strong>
+              <br><small>Assigned to {{ docket.current_assignee_name or "an administrator" }}</small>
+            </td>
+            {% elif g.user.role == "admin" or docket.created_by == g.user.id %}
+            <td colspan="4">
+              <form method="post" action="{{ url_for('update_billing', docket_id=docket.id) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input class="amount" name="billable_amount" inputmode="decimal" type="number" min="0" step="0.01" placeholder="Amount" aria-label="Billable amount" value="{{ docket.billable_amount or '' }}">
+                <input class="ref" name="invoice_ref" maxlength="100" placeholder="Invoice ref." aria-label="Invoice reference" value="{{ docket.invoice_ref }}">
+                <select name="billing_status" aria-label="Billing status">
+                  {% for status in ("Pending", "Ready", "Invoiced", "Paid") %}
+                  <option value="{{ status }}" {% if docket.billing_status == status %}selected{% endif %}>{{ status }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit">Save</button>
+              </form>
+            </td>
+            {% else %}
+            <td><strong>{{ docket.billable_amount or "—" }}</strong></td>
+            <td>{{ docket.invoice_ref or "—" }}</td>
+            <td colspan="2">{{ docket.billing_status }}<br><small>Billing managed by an administrator or docket creator</small></td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty">
+        {% if g.user.role == "admin" %}
+        No dockets have been saved yet. Start by creating a delivery docket.
+        {% else %}
+        No dockets are assigned to you or created by you yet.
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

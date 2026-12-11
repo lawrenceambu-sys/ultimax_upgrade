@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ docket.docket_number }} | ULTIMAX Docket</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:14px Arial,sans-serif}
+    header{background:#102a56;color:white;padding:18px max(20px,calc((100vw - 1100px)/2));display:flex;justify-content:space-between;align-items:center;gap:14px}
+    header h1{font-size:20px;margin:0}header a{color:white}header form{margin:0}button{font:600 13px Arial;padding:9px 13px;border:1px solid #ffffff70;border-radius:6px;background:white;color:#172033;cursor:pointer}
+    main{max-width:1100px;margin:28px auto;padding:0 18px}.panel{background:white;border:1px solid #dfe4eb;border-radius:8px;padding:20px;margin-bottom:16px}
+    h2{font-size:17px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+    dt{font-size:12px;color:#5d6879;margin-bottom:4px}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+    table{width:100%;border-collapse:collapse;min-width:700px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e8ebf0;vertical-align:top}
+    th{font-size:12px;color:#5d6879;background:#f9fafc} .table-wrap{overflow:auto}
+    .signature{max-width:220px;max-height:70px;object-fit:contain;display:block;margin-top:8px}
+    .workflow-status{padding:10px 12px;border-radius:6px;background:#eef4ff;color:#102a56}
+    .workflow-status a{display:inline-block;margin-top:10px;font-weight:600}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Delivery docket · {{ docket.docket_number }}</h1>
+    <div style="display:flex;gap:12px;align-items:center">
+      <a href="{{ url_for('billing_register') }}">Billing register</a>
+      <a href="{{ url_for('welcome') }}">Welcome</a>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form>
+    </div>
+  </header>
+  <main>
+    {% if docket.stage1_assigned_to %}
+    <section class="panel">
+      <h2>Workflow record</h2>
+      <p class="workflow-status">
+        {% if docket.workflow_stage < 4 %}In progress · Stage {{ docket.workflow_stage }} of 3{% else %}Submitted to Billing{% endif %}
+      </p>
+      <dl class="grid">
+        <div><dt>Stage 1 · Client and trips</dt><dd>{{ docket.stage1_assignee_name or "Unavailable user" }}{% if docket.stage1_completed_at %}<br>Completed by {{ docket.stage1_completed_by_name or "Former user" }} on {{ docket.stage1_completed_at[:10] }}{% endif %}</dd></div>
+        <div><dt>Stage 2 · Fleet and office</dt><dd>{{ docket.stage2_assignee_name or "Unavailable user" }}{% if docket.stage2_completed_at %}<br>Completed by {{ docket.stage2_completed_by_name or "Former user" }} on {{ docket.stage2_completed_at[:10] }}{% endif %}</dd></div>
+        <div><dt>Stage 3 · Final review</dt><dd>{{ docket.stage3_assignee_name or "Unavailable user" }}{% if docket.stage3_completed_at %}<br>Completed by {{ docket.stage3_completed_by_name or "Former user" }} on {{ docket.stage3_completed_at[:10] }}{% endif %}</dd></div>
+      </dl>
+      {% if (docket.workflow_stage == 1 and docket.stage1_assigned_to == g.user.id) or (docket.workflow_stage == 2 and docket.stage2_assigned_to == g.user.id) or (docket.workflow_stage == 3 and docket.stage3_assigned_to == g.user.id) %}
+      <a href="{{ url_for('workflow_editor', docket_id=docket.id) }}">Open your assigned stage</a>
+      {% endif %}
+    </section>
+    {% endif %}
+    <section class="panel">
+      <h2>Client and service</h2>
+      <dl class="grid">
+        <div><dt>Trip date</dt><dd>{{ docket.data.tripDate }}</dd></div>
+        <div><dt>Client</dt><dd>{{ docket.data.clientDetails.clientName }}</dd></div>
+        <div><dt>Department</dt><dd>{{ docket.data.clientDetails.department }}</dd></div>
+        <div><dt>Cost code</dt><dd>{{ docket.data.clientDetails.costCode }}</dd></div>
+        <div><dt>Requestor</dt><dd>{{ docket.data.clientDetails.requestorName }}</dd></div>
+        <div><dt>Booking ID</dt><dd>{{ docket.data.clientDetails.bookingId }}</dd></div>
+        <div><dt>Engagement</dt><dd>{{ docket.data.engagementTypes|join(", ") }}</dd></div>
+        <div><dt>Billing type</dt><dd>{{ docket.data.billingTypes|join(", ") }}</dd></div>
+        <div><dt>Vehicle name</dt><dd>{{ docket.data.fleet.vehicleName or "Not recorded" }}</dd></div>
+        <div><dt>Vehicle make</dt><dd>{{ docket.data.fleet.vehicleMake or "Not recorded" }}</dd></div>
+        <div><dt>Fleet / registration</dt><dd>{{ docket.data.fleet.fleetId }} / {{ docket.data.fleet.registration }}</dd></div>
+        <div><dt>Driver / usher</dt><dd>{{ docket.data.fleet.driver }} / {{ docket.data.fleet.usher }}</dd></div>
+        <div><dt>Saved</dt><dd>{{ docket.created_at[:19].replace("T", " ") }} UTC</dd></div>
+        <div><dt>Recorded by</dt><dd>{{ docket.created_by_name or "Unassigned (legacy docket)" }}</dd></div>
+        <div><dt>Billing status</dt><dd>{{ docket.billing_status }}</dd></div>
+        {% if docket.billing_updated_at %}
+        <div><dt>Billing updated</dt><dd>{{ docket.billing_updated_at[:19].replace("T", " ") }} UTC{% if docket.billing_updated_by_name %} by {{ docket.billing_updated_by_name }}{% endif %}</dd></div>
+        {% endif %}
+      </dl>
+    </section>
+    <section class="panel">
+      <h2>Trips · {{ docket.data.totals.trips }} trips · {{ docket.data.totals.pax }} passengers</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Date</th><th>Pick-up time / location</th><th>Drop-off time / location</th><th>Passengers</th><th>Notes</th></tr></thead>
+          <tbody>
+            {% for trip in docket.data.trips %}
+            <tr>
+              <td>{{ loop.index }}</td><td>{{ trip.date }}</td>
+              <td>{{ trip.pickupTime }}<br>{{ trip.pickupLocation }}</td>
+              <td>{{ trip.dropoffTime }}<br>{{ trip.dropoffLocation }}</td>
+              <td>{{ trip.pax }}</td><td>{{ trip.notes }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6">No trip rows were filled in.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Sign-off and office records</h2>
+      <dl class="grid">
+        <div><dt>Driver signature / date</dt><dd>{{ docket.data.signatures.driver.date }}{% if docket.data.signatures.driver.image.startswith("data:image/png;base64,") %}<img class="signature" src="{{ docket.data.signatures.driver.image }}" alt="Driver signature">{% endif %}</dd></div>
+        <div><dt>Client signature / date</dt><dd>{{ docket.data.signatures.client.date }}{% if docket.data.signatures.client.image.startswith("data:image/png;base64,") %}<img class="signature" src="{{ docket.data.signatures.client.image }}" alt="Client signature">{% endif %}</dd></div>
+        <div><dt>Attachments</dt><dd>{{ docket.data.attachments|join(", ") }}</dd></div>
+        <div><dt>Coordinator / manager</dt><dd>{{ docket.data.office.coordinator }}</dd></div>
+        <div><dt>Finance AR receipt</dt><dd>{{ docket.data.office.financeReceipt }}</dd></div>
+        <div><dt>Data entry / uploads</dt><dd>{{ docket.data.office.dataEntry }}</dd></div>
+      </dl>
+    </section>
+  </main>
+</body>
+</html>

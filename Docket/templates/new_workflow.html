@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New Docket Workflow | ULTIMAX</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:15px Arial,sans-serif}
+    header{background:#102a56;color:white;padding:18px max(20px,calc((100vw - 900px)/2));display:flex;justify-content:space-between;align-items:center;gap:14px}
+    header h1{font-size:20px;margin:0}header a{color:white}header form{margin:0}
+    button,.button{font:600 14px Arial;padding:10px 14px;border:1px solid #cbd2dc;border-radius:6px;background:white;color:#172033;cursor:pointer;text-decoration:none}
+    header button{border-color:#ffffff70}
+    main{max-width:900px;margin:32px auto;padding:0 18px}
+    .panel{background:white;border:1px solid #dfe4eb;border-radius:10px;padding:24px;box-shadow:0 4px 14px #17203308}
+    h2{margin:0 0 8px}.hint{color:#5d6879;line-height:1.5;margin:0 0 20px}
+    .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:0 0 22px;padding:0;list-style:none}
+    .steps li{background:#f5f7fb;border:1px solid #e3e8f0;border-radius:8px;padding:14px}
+    .steps strong{display:block;color:#102a56;margin-bottom:5px}.steps span{color:#5d6879;font-size:13px;line-height:1.4}
+    .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+    label{font-weight:600}.fields select{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #cbd2dc;border-radius:6px;background:white;font:14px Arial}
+    .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:22px}.primary{background:#102a56;color:white;border-color:#102a56}
+    .notice{padding:11px 14px;border-radius:6px;margin-bottom:14px}.success{background:#e8f7ed;color:#175b2f}.error{background:#fff0f0;color:#9c1c1c}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Start a multi-user docket</h1>
+    <div style="display:flex;gap:12px;align-items:center">
+      <a href="{{ url_for('billing_register') }}">Billing register</a>
+      <a href="{{ url_for('welcome') }}">Welcome</a>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form>
+    </div>
+  </header>
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}<div class="notice {{ category }}">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    <section class="panel">
+      <h2>Assign the three workflow stages</h2>
+      <p class="hint">Choose a different active account for each stage. The docket number is created now; each assigned user can edit only their own stage. Earlier stage data is locked after handoff.</p>
+      <ol class="steps">
+        <li><strong>Stage 1 · Client and trips</strong><span>Client/requester details, docket date, booking, engagement and billing type, and trip rows.</span></li>
+        <li><strong>Stage 2 · Fleet and office</strong><span>Vehicle, fleet and crew details, supporting-document checklist, and office records.</span></li>
+        <li><strong>Stage 3 · Final review</strong><span>Review the complete docket, add signatures, and submit it to Billing.</span></li>
+      </ol>
+      {% if users|length < 3 %}
+      <p class="hint">At least three active accounts are needed to assign a different user to each stage. Add or activate users first.</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('create_workflow') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="fields">
+          {% for stage, label in ((1, "Stage 1 · Client and trips"), (2, "Stage 2 · Fleet and office"), (3, "Stage 3 · Final review")) %}
+          <label>{{ label }}
+            <select name="stage{{ stage }}_assignee" required>
+              <option value="">Select an active user</option>
+              {% for user in users %}
+              <option value="{{ user.id }}">{{ user.name }} · {{ user.email }} ({{ user.role|title }})</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% endfor %}
+        </div>
+        <div class="actions">
+          <a class="button" href="{{ url_for('billing_register') }}">Cancel</a>
+          <button class="primary" type="submit" {% if users|length < 3 %}disabled{% endif %}>Create workflow</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
