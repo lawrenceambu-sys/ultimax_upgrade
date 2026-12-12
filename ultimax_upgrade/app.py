@@ -9,8 +9,10 @@ import os
 import re
 import secrets
 import sqlite3
+import shutil
 import smtplib
 import ssl
+import subprocess
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -33,6 +35,9 @@ from flask import (
     session,
     url_for,
 )
+from pg8000.dbapi import IntegrityError as PostgresIntegrityError
+
+from database import connect_postgres
 
 
 ROOT = Path(__file__).resolve().parent
@@ -51,9 +56,19 @@ def token_digest(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def json_text_sql(column, *path):
+    if current_app.config["DATABASE_BACKEND"] == "postgres":
+        return "{}::jsonb #>> '{}'".format(column, "{" + ",".join(path) + "}")
+    return "json_extract({}, '$.{}')".format(column, ".".join(path))
+
+
 def mail_configured():
     if current_app.config.get("MAIL_SENDER"):
         return True
+    if current_app.config["EMAIL_TRANSPORT"] == "sendmail":
+        return bool(
+            shutil.which("sendmail") and current_app.config["SMTP_FROM_EMAIL"]
+        )
     return bool(
         current_app.config["SMTP_HOST"]
         and current_app.config["SMTP_FROM_EMAIL"]
@@ -66,6 +81,37 @@ def send_email(recipient, subject, body):
     test_sender = current_app.config.get("MAIL_SENDER")
     if test_sender:
         test_sender(recipient, subject, body)
+        return
+    if current_app.config["EMAIL_TRANSPORT"] == "sendmail":
+        sendmail = shutil.which("sendmail")
+        if not sendmail:
+            raise RuntimeError("The configured sendmail transport is unavailable.")
+
+        message = EmailMessage()
+        message["Subject"] = subject
+        message["From"] = "{} <{}>".format(
+            current_app.config["SMTP_FROM_NAME"],
+            current_app.config["SMTP_FROM_EMAIL"],
+        )
+        message["To"] = recipient
+        message.set_content(body)
+        try:
+            result = subprocess.run(
+                [sendmail, "-f", current_app.config["SMTP_FROM_EMAIL"], "-t"],
+                input=message.as_bytes(),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                timeout=15,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError("The sendmail transport timed out.") from error
+        if result.returncode:
+            raise RuntimeError(
+                "The sendmail transport exited with status {}.".format(
+                    result.returncode
+                )
+            )
         return
     if not mail_configured():
         raise RuntimeError(
@@ -99,7 +145,9 @@ def send_email(recipient, subject, body):
 def send_notification_email(recipient, subject, body, event):
     if not mail_configured():
         current_app.logger.warning(
-            "Skipped %s email notification because SMTP is not configured.", event
+            "Skipped %s email notification because the configured email transport "
+            "is unavailable.",
+            event,
         )
         return
     try:
@@ -540,6 +588,15 @@ def create_app(test_config=None):
         in {"1", "true", "yes"},
         SMTP_USE_SSL=os.environ.get("SMTP_USE_SSL", "").lower()
         in {"1", "true", "yes"},
+        EMAIL_TRANSPORT=os.environ.get("EMAIL_TRANSPORT", "smtp").lower(),
+        DATABASE_BACKEND=os.environ.get(
+            "DATABASE_BACKEND", "postgres" if os.environ.get("DB_HOST") else "sqlite"
+        ).lower(),
+        DB_HOST=os.environ.get("DB_HOST", ""),
+        DB_PORT=os.environ.get("DB_PORT", "5432"),
+        DB_NAME=os.environ.get("DB_NAME", ""),
+        DB_USERNAME=os.environ.get("DB_USERNAME", ""),
+        DB_PASSWORD=os.environ.get("DB_PASSWORD", ""),
         MAIL_SENDER=None,
         DATABASE_PATH=os.environ.get(
             "DATABASE_PATH", str(ROOT / "instance" / "dockets.sqlite3")
@@ -563,6 +620,17 @@ def create_app(test_config=None):
         raise RuntimeError("ADMIN_EMAIL must be a valid email address.")
     if len(app.config["ADMIN_PASSWORD"]) < 12:
         raise RuntimeError("ADMIN_PASSWORD must be at least 12 characters.")
+    if app.config["EMAIL_TRANSPORT"] not in {"smtp", "sendmail"}:
+        raise RuntimeError("EMAIL_TRANSPORT must be either 'smtp' or 'sendmail'.")
+    if app.config["DATABASE_BACKEND"] not in {"sqlite", "postgres"}:
+        raise RuntimeError("DATABASE_BACKEND must be either 'sqlite' or 'postgres'.")
+    if app.config["DATABASE_BACKEND"] == "postgres" and not all(
+        app.config.get(key)
+        for key in ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USERNAME", "DB_PASSWORD")
+    ):
+        raise RuntimeError(
+            "PostgreSQL requires DB_HOST, DB_PORT, DB_NAME, DB_USERNAME, and DB_PASSWORD."
+        )
 
     from werkzeug.security import generate_password_hash
 
@@ -714,6 +782,7 @@ def create_app(test_config=None):
                                     (email, name, password_hash, role, status,
                                      email_verified, created_at)
                                 VALUES (?, ?, ?, 'staff', 'pending_verification', 0, ?)
+                                RETURNING id
                                 """,
                                 (
                                     email,
@@ -722,8 +791,8 @@ def create_app(test_config=None):
                                     datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                 ),
                             )
-                            user_id = cursor.lastrowid
-                except sqlite3.IntegrityError:
+                            user_id = cursor.fetchone()["id"]
+                except (sqlite3.IntegrityError, PostgresIntegrityError):
                     flash(
                         "If this address can be registered, check its inbox for next steps.",
                         "success",
@@ -960,27 +1029,58 @@ def create_app(test_config=None):
                 row["billing_status"]: row["count"] for row in rows
             }
             scoped = "" if g.user["role"] == "admin" else "WHERE (created_by = ? OR stage1_assigned_to = ? OR stage2_assigned_to = ? OR stage3_assigned_to = ?)"
-            tasks = db.execute("""SELECT id, docket_number, workflow_stage, created_at,
-                json_extract(docket_json, '$.clientDetails.clientName') AS client
+            client_name_sql = json_text_sql(
+                "docket_json", "clientDetails", "clientName"
+            )
+            tasks = db.execute(
+                """
+                SELECT id, docket_number, workflow_stage, created_at,
+                    {} AS client
                 FROM dockets WHERE (workflow_stage = 1 AND stage1_assigned_to = ?)
                 OR (workflow_stage = 2 AND stage2_assigned_to = ?)
                 OR (workflow_stage = 3 AND stage3_assigned_to = ?)
-                ORDER BY id DESC LIMIT 5""", (g.user["id"],)*3).fetchall()
-            overview = db.execute("SELECT COUNT(*) AS total, COALESCE(SUM(workflow_stage < 4),0) AS active FROM dockets " + scoped, parameters).fetchone()
+                ORDER BY id DESC LIMIT 5
+                """.format(client_name_sql),
+                (g.user["id"],) * 3,
+            ).fetchall()
+            overview = db.execute(
+                "SELECT COUNT(*) AS total, "
+                "COALESCE(SUM(CASE WHEN workflow_stage < 4 THEN 1 ELSE 0 END), 0) "
+                "AS active FROM dockets "
+                + scoped,
+                parameters,
+            ).fetchone()
             task_count = db.execute("""SELECT COUNT(*) FROM dockets WHERE (workflow_stage=1 AND stage1_assigned_to=?) OR (workflow_stage=2 AND stage2_assigned_to=?) OR (workflow_stage=3 AND stage3_assigned_to=?)""", (g.user["id"],)*3).fetchone()[0]
-            recent = db.execute("SELECT id,docket_number,workflow_stage,billing_status,created_at,json_extract(docket_json, '$.clientDetails.clientName') AS client FROM dockets " + scoped + " ORDER BY id DESC LIMIT 6", parameters).fetchall()
+            recent = db.execute(
+                "SELECT id,docket_number,workflow_stage,billing_status,created_at,"
+                + client_name_sql
+                + " AS client FROM dockets "
+                + scoped
+                + " ORDER BY id DESC LIMIT 6",
+                parameters,
+            ).fetchall()
             stat_rows = db.execute(
                 """
                 SELECT
-                    json_extract(docket_json, '$.fleet.driver') AS driver,
-                    json_extract(docket_json, '$.fleet.usher') AS usher,
-                    json_extract(docket_json, '$.fleet.vehicleName') AS vehicle_name,
-                    json_extract(docket_json, '$.fleet.vehicleMake') AS vehicle_make,
-                    json_extract(docket_json, '$.fleet.fleetId') AS fleet_id,
-                    json_extract(docket_json, '$.fleet.registration') AS registration,
-                    json_extract(docket_json, '$.clientDetails.requestorName') AS requester
+                    {} AS driver,
+                    {} AS usher,
+                    {} AS vehicle_name,
+                    {} AS vehicle_make,
+                    {} AS fleet_id,
+                    {} AS registration,
+                    {} AS requester
                 FROM dockets
-                """
+                """.format(
+                    json_text_sql("docket_json", "fleet", "driver"),
+                    json_text_sql("docket_json", "fleet", "usher"),
+                    json_text_sql("docket_json", "fleet", "vehicleName"),
+                    json_text_sql("docket_json", "fleet", "vehicleMake"),
+                    json_text_sql("docket_json", "fleet", "fleetId"),
+                    json_text_sql("docket_json", "fleet", "registration"),
+                    json_text_sql(
+                        "docket_json", "clientDetails", "requestorName"
+                    ),
+                )
                 + docket_filter,
                 parameters,
             ).fetchall()
@@ -1012,7 +1112,7 @@ def create_app(test_config=None):
             users = db.execute(
                 """
                 SELECT id, name, email, role FROM users
-                WHERE status = 'active' ORDER BY name COLLATE NOCASE, email
+                WHERE status = 'active' ORDER BY LOWER(name), LOWER(email)
                 """
             ).fetchall()
         return render_template("new_workflow.html", users=users)
@@ -1056,6 +1156,7 @@ def create_app(test_config=None):
                          created_by, workflow_stage, stage1_assigned_to,
                          stage2_assigned_to, stage3_assigned_to)
                     VALUES ('', ?, ?, 'Pending', ?, 1, ?, ?, ?)
+                    RETURNING id
                     """,
                     (
                         now.isoformat(timespec="seconds"),
@@ -1066,7 +1167,7 @@ def create_app(test_config=None):
                         assigned_ids[2],
                     ),
                 )
-                docket_id = cursor.lastrowid
+                docket_id = cursor.fetchone()["id"]
                 docket_number = "UTX-TS-{}-{:04d}".format(
                     now.strftime("%y%m"), docket_id
                 )
@@ -1323,6 +1424,7 @@ def create_app(test_config=None):
                     INSERT INTO dockets
                         (docket_number, created_at, docket_json, billing_status, created_by)
                     VALUES ('', ?, ?, 'Pending', ?)
+                    RETURNING id
                     """,
                     (
                         created_at,
@@ -1330,14 +1432,14 @@ def create_app(test_config=None):
                         g.user["id"],
                     ),
                 )
+                docket_id = cursor.fetchone()["id"]
                 docket_number = "UTX-TS-{}-{:04d}".format(
-                    now.strftime("%y%m"), cursor.lastrowid
+                    now.strftime("%y%m"), docket_id
                 )
                 db.execute(
                     "UPDATE dockets SET docket_number = ? WHERE id = ?",
-                    (docket_number, cursor.lastrowid),
+                    (docket_number, docket_id),
                 )
-                docket_id = cursor.lastrowid
         docket_url = current_app.config["PUBLIC_BASE_URL"] + url_for(
             "docket_detail", docket_id=docket_id
         )
@@ -1378,7 +1480,30 @@ def create_app(test_config=None):
             if status not in {"Pending", "Ready", "Invoiced", "Paid", "active", "mine"}:
                 status = ""
             if q:
-                clauses.append("(instr(lower(d.docket_number), lower(?)) > 0 OR instr(lower(COALESCE(json_extract(d.docket_json, '$.clientDetails.clientName'), '')), lower(?)) > 0 OR instr(lower(COALESCE(json_extract(d.docket_json, '$.clientDetails.bookingId'), '')), lower(?)) > 0 OR instr(lower(COALESCE(d.invoice_ref, '')), lower(?)) > 0)")
+                if current_app.config["DATABASE_BACKEND"] == "postgres":
+                    clauses.append(
+                        "(STRPOS(LOWER(d.docket_number), LOWER(?)) > 0 "
+                        "OR STRPOS(LOWER(COALESCE("
+                        + json_text_sql(
+                            "d.docket_json", "clientDetails", "clientName"
+                        )
+                        + ", '')), LOWER(?)) > 0 "
+                        "OR STRPOS(LOWER(COALESCE("
+                        + json_text_sql(
+                            "d.docket_json", "clientDetails", "bookingId"
+                        )
+                        + ", '')), LOWER(?)) > 0 "
+                        "OR STRPOS(LOWER(COALESCE(d.invoice_ref, '')), LOWER(?)) > 0)"
+                    )
+                else:
+                    clauses.append(
+                        "(instr(lower(d.docket_number), lower(?)) > 0 "
+                        "OR instr(lower(COALESCE(json_extract(d.docket_json, "
+                        "'$.clientDetails.clientName'), '')), lower(?)) > 0 "
+                        "OR instr(lower(COALESCE(json_extract(d.docket_json, "
+                        "'$.clientDetails.bookingId'), '')), lower(?)) > 0 "
+                        "OR instr(lower(COALESCE(d.invoice_ref, '')), lower(?)) > 0)"
+                    )
                 params += (q,) * 4
             if status == "mine":
                 clauses.append("((d.workflow_stage=1 AND d.stage1_assigned_to=?) OR (d.workflow_stage=2 AND d.stage2_assigned_to=?) OR (d.workflow_stage=3 AND d.stage3_assigned_to=?))")
@@ -1635,6 +1760,7 @@ def create_app(test_config=None):
                                 (email, name, password_hash, role, status,
                                  email_verified, must_set_password, created_at)
                             VALUES (?, ?, ?, ?, 'pending_approval', 0, 1, ?)
+                            RETURNING id
                             """,
                             (
                                 email,
@@ -1646,8 +1772,8 @@ def create_app(test_config=None):
                                 ),
                             ),
                         )
-                        user_id = cursor.lastrowid
-            except sqlite3.IntegrityError:
+                        user_id = cursor.fetchone()["id"]
+            except (sqlite3.IntegrityError, PostgresIntegrityError):
                 flash("An account already uses that email address.", "error")
                 return redirect(url_for("manage_users"))
 
@@ -1824,6 +1950,8 @@ def create_app(test_config=None):
 
 
 def connect_db():
+    if current_app.config["DATABASE_BACKEND"] == "postgres":
+        return connect_postgres(current_app.config)
     db = sqlite3.connect(current_app.config["DATABASE_PATH"], timeout=15)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
@@ -1831,6 +1959,9 @@ def connect_db():
 
 
 def initialize_database(app):
+    if app.config["DATABASE_BACKEND"] == "postgres":
+        initialize_postgres_database(app)
+        return
     path = Path(app.config["DATABASE_PATH"])
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(str(path))) as db:
@@ -1948,6 +2079,114 @@ def initialize_database(app):
                 ),
             )
         db.commit()
+
+
+def initialize_postgres_database(app):
+    with closing(connect_postgres(app.config)) as db:
+        with db:
+            db.execute("SELECT pg_advisory_xact_lock(8675309)")
+            db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id BIGSERIAL PRIMARY KEY,
+                    email TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    session_version INTEGER NOT NULL DEFAULT 0,
+                    role TEXT NOT NULL CHECK (role IN ('admin', 'staff')),
+                    status TEXT NOT NULL CHECK (
+                        status IN (
+                            'pending_verification', 'pending_approval',
+                            'active', 'disabled'
+                        )
+                    ),
+                    email_verified INTEGER NOT NULL DEFAULT 0,
+                    must_set_password INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_idx "
+                "ON users (LOWER(email))"
+            )
+            db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS dockets (
+                    id BIGSERIAL PRIMARY KEY,
+                    docket_number TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    docket_json TEXT NOT NULL,
+                    billing_status TEXT NOT NULL DEFAULT 'Pending',
+                    invoice_ref TEXT NOT NULL DEFAULT '',
+                    billable_amount TEXT,
+                    created_by BIGINT REFERENCES users(id),
+                    billing_updated_by BIGINT REFERENCES users(id),
+                    billing_updated_at TEXT,
+                    workflow_stage INTEGER NOT NULL DEFAULT 4,
+                    stage1_assigned_to BIGINT REFERENCES users(id),
+                    stage2_assigned_to BIGINT REFERENCES users(id),
+                    stage3_assigned_to BIGINT REFERENCES users(id),
+                    stage1_completed_by BIGINT REFERENCES users(id),
+                    stage1_completed_at TEXT,
+                    stage2_completed_by BIGINT REFERENCES users(id),
+                    stage2_completed_at TEXT,
+                    stage3_completed_by BIGINT REFERENCES users(id),
+                    stage3_completed_at TEXT
+                )
+                """
+            )
+            db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS action_tokens (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    purpose TEXT NOT NULL CHECK (
+                        purpose IN ('verify_email', 'reset_password')
+                    ),
+                    token_hash TEXT NOT NULL UNIQUE,
+                    expires_at BIGINT NOT NULL
+                )
+                """
+            )
+            db.execute(
+                """
+                CREATE INDEX IF NOT EXISTS dockets_owner_created
+                ON dockets(created_by, created_at)
+                """
+            )
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS action_tokens_expiry "
+                "ON action_tokens(expires_at)"
+            )
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS dockets_stage_idx "
+                "ON dockets(workflow_stage)"
+            )
+            db.execute(
+                "DELETE FROM action_tokens WHERE expires_at <= ?",
+                (int(datetime.now(timezone.utc).timestamp()),),
+            )
+            existing_admin = db.execute(
+                "SELECT 1 FROM users WHERE role = 'admin' LIMIT 1"
+            ).fetchone()
+            if not existing_admin:
+                from werkzeug.security import generate_password_hash
+
+                db.execute(
+                    """
+                    INSERT INTO users
+                        (email, name, password_hash, role, status,
+                         email_verified, created_at)
+                    VALUES (?, ?, ?, 'admin', 'active', 1, ?)
+                    """,
+                    (
+                        normalize_email(app.config["ADMIN_EMAIL"]),
+                        app.config["ADMIN_NAME"],
+                        generate_password_hash(app.config["ADMIN_PASSWORD"]),
+                        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    ),
+                )
 
 
 app = create_app()

@@ -1,0 +1,29 @@
+kind: wasmer.io/App.v0
+owner: lawrenceambu
+name: ultimax-upgrade
+package: .
+
+enable_email: true
+
+env:
+  DATABASE_BACKEND: postgres
+  EMAIL_TRANSPORT: sendmail
+  PUBLIC_BASE_URL: "https://ultimax-upgrade.wasmer.app"
+  COOKIE_SECURE: "true"
+  SMTP_FROM_EMAIL: "lawrenceambu@gmail.com"
+  SMTP_FROM_NAME: "ULTIMAX Dockets"
+
+capabilities:
+  database:
+    engine: postgres
+
+health_checks:
+  - http:
+      method: get
+      path: /healthz
+      interval: 30s
+      timeout: 10s
+      unhealthy_threshold: 3
+      healthy_threshold: 1
+      expected_status_codes:
+        - 200

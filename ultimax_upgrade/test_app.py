@@ -1,11 +1,15 @@
 import json
 import os
 import re
+import ssl
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
+from unittest.mock import patch
 from urllib.parse import urlparse
+
+from database import DatabaseRow, connect_postgres
 
 
 _test_storage = tempfile.TemporaryDirectory()
@@ -40,6 +44,99 @@ class DocketAppTests(unittest.TestCase):
 
     def tearDown(self):
         self.storage.cleanup()
+
+    def test_wasmer_sendmail_transport_uses_configured_sender(self):
+        from app import mail_configured, send_email
+
+        self.app.config.update(
+            EMAIL_TRANSPORT="sendmail",
+            MAIL_SENDER=None,
+            SMTP_FROM_EMAIL="lawrenceambu@gmail.com",
+            SMTP_FROM_NAME="ULTIMAX Dockets",
+        )
+        with self.app.app_context():
+            with patch("app.shutil.which", return_value="/usr/bin/sendmail"):
+                with patch("app.subprocess.run") as run:
+                    run.return_value.returncode = 0
+                    self.assertTrue(mail_configured())
+                    send_email(
+                        "recipient@example.test",
+                        "Invitation",
+                        "Set up your account.",
+                    )
+
+        args, kwargs = run.call_args
+        self.assertEqual(
+            args[0],
+            [
+                "/usr/bin/sendmail",
+                "-f",
+                "lawrenceambu@gmail.com",
+                "-t",
+            ],
+        )
+        message = kwargs["input"].decode("utf-8")
+        self.assertIn("To: recipient@example.test", message)
+        self.assertIn("Subject: Invitation", message)
+        self.assertIn("Set up your account.", message)
+
+    def test_postgres_row_supports_named_and_positional_access(self):
+        row = DatabaseRow(("id", "email"), (7, "staff@example.test"))
+        self.assertEqual(row["id"], 7)
+        self.assertEqual(row[0], 7)
+        self.assertEqual(row[1], "staff@example.test")
+        self.assertEqual(dict(row)["email"], "staff@example.test")
+
+    def test_postgres_backend_requires_managed_database_credentials(self):
+        with self.assertRaisesRegex(RuntimeError, "PostgreSQL requires"):
+            create_app(
+                {
+                    "TESTING": True,
+                    "SECRET_KEY": "test-secret",
+                    "ADMIN_EMAIL": "admin@example.test",
+                    "ADMIN_PASSWORD": "test-admin-password",
+                    "DATABASE_BACKEND": "postgres",
+                    "DB_HOST": "",
+                    "DB_PORT": "5432",
+                    "DB_NAME": "",
+                    "DB_USERNAME": "",
+                    "DB_PASSWORD": "",
+                }
+            )
+
+    def test_postgres_json_path_uses_text_extraction(self):
+        from app import json_text_sql
+
+        with self.app.app_context():
+            self.app.config["DATABASE_BACKEND"] = "postgres"
+            expression = json_text_sql(
+                "d.docket_json", "clientDetails", "clientName"
+            )
+        self.assertEqual(
+            expression,
+            "d.docket_json::jsonb #>> '{clientDetails,clientName}'",
+        )
+
+    def test_postgres_connection_uses_qmark_parameters_and_tls(self):
+        from pg8000 import dbapi
+
+        config = {
+            "DB_HOST": "db.example.test",
+            "DB_PORT": "6543",
+            "DB_NAME": "dockets",
+            "DB_USERNAME": "app",
+            "DB_PASSWORD": "test-password",
+        }
+        with patch("database.pg8000.dbapi.connect") as connect:
+            database = connect_postgres(config)
+
+        self.assertEqual(connect.call_args.kwargs["host"], "db.example.test")
+        self.assertEqual(connect.call_args.kwargs["port"], 6543)
+        self.assertEqual(
+            connect.call_args.kwargs["ssl_context"].verify_mode, ssl.CERT_NONE
+        )
+        self.assertEqual(dbapi.paramstyle, "qmark")
+        database.close()
 
     def csrf_token(self, page="/login", client=None):
         client = client or self.client
